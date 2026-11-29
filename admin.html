@@ -419,10 +419,13 @@
   checkSession();
 
   db.auth.onAuthStateChange((event, session) => {
-    if (event === "SIGNED_OUT") 
-      el("adminPanel").classList.add("hidden");
-      el("loginBox").classList.remove("hidden");
-    }
+  if (event === "SIGNED_OUT") {
+    el("adminPanel").classList.add("hidden");
+    el("loginBox").classList.remove("hidden");
+  }
+});
+
+window.login = login;
   });window.login = login;
 </script>
 
