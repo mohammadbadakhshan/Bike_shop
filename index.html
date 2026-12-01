@@ -134,7 +134,28 @@ const supabaseClient = window.supabase.createClient(
   "sb_publishable_pA8mhx3UvQUpmhpZ5MLp4w_In0eipwE"
 );
     let products=[];
-let cart=[];
+supabaseClient
+  .from('products')
+  .select('*')
+  .then(({ data, error }) => {
+    if (error) {
+      console.error('خطا در دریافت محصولات:', error);
+      return;
+    }
+
+    products = data.map(p => ({
+      id: p.id,
+      name: p.name,
+      price: p.price,
+      image: p['image-url'],
+      quantity: p.quantity,
+      description: p.description,
+      emoji: '🚲'
+    }));
+
+    renderProducts(products);
+  });
+    let cart=[];
 let currentOrder=null;
 const money=n=>n.toLocaleString("fa-IR");
 
