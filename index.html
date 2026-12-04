@@ -148,30 +148,18 @@ supabaseClient
       name: p.name,
       price: p.price,
       image: p['image-url'],
-      quantity: p.quantity,
-      description: p.description,
-      emoji: '🚲'
-    }));
-
-    renderProducts(products);
-  });
-    let cart=[];
-let currentOrder=null;
-const money=n=>n.toLocaleString("fa-IR");
-function renderProducts(list = products) {
-  document.getElementById("productList").innerHTML = list.map(p => 
-    <div class="product">
-      ${p.image
-        ? <img src="${p.image}" alt="${p.name}" onerror="this.style.display='none'">
-        : <div style="height:175px;display:grid;place-items:center;font-size:60px">🚲</div>
-      }
-      <div class="product-info">
-        <h3>${p.name}</h3>
-        <p class="price">${p.price ? money(p.price) + " تومان" : "قیمت موجود نیست"}</p>
-        <button onclick="addToCart(${p.id})">افزودن به سبد خرید</button>
-      </div>
-    </div>
-  ).join("");
+      function renderProducts(list = products) {
+  document.getElementById("productList").innerHTML = list.map(function(p) {
+    return '<div class="product">' +
+      (p.image
+        ? '<img src="' + p.image + '" alt="' + p.name + '">'
+        : '<div style="height:175px;display:grid;place-items:center;font-size:60px">🚲</div>') +
+      '<div class="product-info">' +
+      '<h3>' + p.name + '</h3>' +
+      '<p class="price">' + (p.price ? money(p.price) + ' تومان' : 'قیمت موجود نیست') + '</p>' +
+      '<button onclick="addToCart(' + p.id + ')">افزودن به سبد خرید</button>' +
+      '</div></div>';
+  }).join("");
 }
 
 function filterProducts(){
