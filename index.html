@@ -127,139 +127,265 @@ footer{background:#17251d;color:white;text-align:center;padding:25px;line-height
 <p>تمام حقوق محفوظ است.</p>
 </footer>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
-  <script>
+<script>
 const supabaseClient = window.supabase.createClient(
   "https://kumtiwfvoavuygevhrjy.supabase.co",
   "sb_publishable_pA8mhx3UvQUpmhpZ5MLp4w_In0eipwE"
 );
-    let products=[];
-supabaseClient
-  .from('products')
-  .select('*')
-  .then(({ data, error }) => {
-    if (error) {
-      console.error('خطا در دریافت محصولات:', error);
-      return;
-    }
 
-    products = data.map(p => ({
-      id: p.id,
-      name: p.name,
-      price: p.price,
-      image: p['image-url'],
-      quantity: p.quantity,
-description: p.description,
-emoji: '🚲'
-}));
-renderProducts(products);
-});
-    function renderProducts(list = products) {
-  document.getElementById("productList").innerHTML = list.map(function(p) {
-    return '<div class="product">' +
-      (p.image
-        ? '<img src="' + p.image + '" alt="' + p.name + '">'
-        : '<div style="height:175px;display:grid;place-items:center;font-size:60px">🚲</div>') +
-      '<div class="product-info">' +
-      '<h3>' + p.name + '</h3>' +
-      '<p class="price">' + (p.price ? money(p.price) + ' تومان' : 'قیمت موجود نیست') + '</p>' +
-      '<button onclick="addToCart(' + p.id + ')">افزودن به سبد خرید</button>' +
-      '</div></div>'
-  }).join("");
+let products = [];
+let cart = [];
+let currentOrder = null;
+
+function money(value) {
+  return Number(value || 0).toLocaleString("fa-IR");
 }
 
-function filterProducts(){
-let q=document.getElementById("search").value.trim();
-renderProducts(products.filter(p=>p.name.includes(q)));
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, function(char) {
+    return {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    }[char];
+  });
 }
 
-function addToCart(id){
-let p=products.find(x=>x.id===id);
-if(!p.price){alert("قیمت این محصول هنوز توسط فروشگاه ثبت نشده است.");return;}
-let item=cart.find(x=>x.id===id);
-if(item)item.qty++;else cart.push({...p,qty:1});
-updateCart();
-alert("محصول به سبد خرید اضافه شد.");
-}
+function renderProducts(list = products) {
+  const productList = document.getElementById("productList");
 
-function updateCart(){
-document.getElementById("count").textContent=money(cart.reduce((s,p)=>s+p.qty,0));
-document.getElementById("total").textContent=money(cart.reduce((s,p)=>s+p.price*p.qty,0));
-document.getElementById("cartItems").innerHTML=cart.length?cart.map(p=>
-<div class="cart-item">
-<span>${p.name} × ${p.qty}</span>
-<span>${money(p.price*p.qty)} تومان
-<button class="small-btn" onclick="removeItem(${p.id})">حذف</button></span>
-</div>).join(""):"سبد خرید خالی است.";
-}
+  if (!productList) return;
 
-function removeItem(id){
-cart=cart.filter(p=>p.id!==id);
-updateCart();
-}
-
-function showCart(){
-document.getElementById("cartSection").classList.remove("hidden");
-document.getElementById("checkout").classList.add("hidden");
-document.getElementById("payment").classList.add("hidden");
-document.getElementById("cartSection").scrollIntoView({behavior:"smooth"});
-}
-
-function showCheckout(){
-if(!cart.length){alert("سبد خرید خالی است.");return;}
-document.getElementById("checkout").classList.remove("hidden");
-document.getElementById("checkout").scrollIntoView({behavior:"smooth"});
-}
-document.getElementById("orderForm").addEventListener("submit",function(e){
-e.preventDefault();
-let total=cart.reduce((s,p)=>s+p.price*p.qty,0);
-currentOrder={
-number:"BS-"+Date.now(),
-name:document.getElementById("customer").value,
-phone:document.getElementById("phone").value,
-address:document.getElementById("address").value,
-items:cart.map(p=>p.name+" × "+p.qty).join("، "),
-total:total
-};
-document.getElementById("orderNumber").textContent="شماره سفارش: "+currentOrder.number;
-document.getElementById("payTotal").textContent=money(total);
-document.getElementById("payment").classList.remove("hidden");
-document.getElementById("payment").scrollIntoView({behavior:"smooth"});
-});
-
-function sendEitaa(){
-if(!currentOrder)return;
-let msg="سلام، برای سفارش "+currentOrder.number+" رسید پرداخت دارم.";
-let url="https://eitaa.com/";
-window.open(url,"_blank");
-if(navigator.clipboard){
-navigator.clipboard.writeText(msg).then(()=>{
-document.getElementById("copyStatus").textContent="متن سفارش کپی شد؛ آن را در گفت‌وگوی فروشگاه در ایتا ارسال کنید و تصویر رسید را هم پیوست کنید.";
-}).catch(()=>{document.getElementById("copyStatus").textContent="شماره سفارش: "+currentOrder.number;});
-}
-}
-(async function loadProducts() {
-  const { data, error } = await supabaseClient
-    .from('products')
-    .select('*');
-
-  if (error) {
-    console.error(error);
-    alert('خطا در دریافت محصولات');
+  if (!list.length) {
+    productList.innerHTML = "محصولی برای نمایش وجود ندارد.";
     return;
   }
 
-  products = data.map(p => ({
+  productList.innerHTML = list.map(function(p) {
+    const stock = Number(p.quantity) || 0;
+
+    const image = p.image
+      ? '<img src="' + escapeHTML(p.image) + '" alt="' + escapeHTML(p.name) + '">'
+      : '<div style="height:175px;display:grid;place-items:center;font-size:60px">🚲</div>';
+
+    return '<div class="product">' +
+      image +
+      '<div class="product-info">' +
+      '<h3>' + escapeHTML(p.name) + '</h3>' +
+      '<p class="price">' +
+      (p.price ? money(p.price) + ' تومان' : 'قیمت موجود نیست') +
+      '</p>' +
+      '<p>موجودی: ' + money(stock) + '</p>' +
+      '<button ' + (stock <= 0 || !p.price ? 'disabled' : '') +
+      ' onclick="addToCart(' + JSON.stringify(p.id) + ')">' +
+      (stock <= 0 ? 'ناموجود' : 'افزودن به سبد خرید') +
+      '</button>' +
+      '</div></div>';
+  }).join("");
+}
+
+function filterProducts() {
+  const search = document.getElementById("search");
+  if (!search) return;
+
+  const q = search.value.trim();
+
+  renderProducts(products.filter(p =>
+    String(p.name).includes(q)
+  ));
+}
+
+function addToCart(id) {
+  const p = products.find(x => String(x.id) === String(id));
+  if (!p) return;
+
+  if (!p.price) {
+    alert("قیمت این محصول ثبت نشده است.");
+    return;
+  }
+
+  const stock = Number(p.quantity) || 0;
+
+  if (stock <= 0) {
+    alert("این محصول موجود نیست.");
+    return;
+  }
+
+  const item = cart.find(x => String(x.id) === String(id));
+
+  if (item) {
+    if (item.qty >= stock) {
+      alert("تعداد درخواستی بیشتر از موجودی فروشگاه است.");
+      return;
+    }
+    item.qty++;
+  } else {
+    cart.push({...p, qty: 1});
+  }
+
+  updateCart();
+}
+
+function removeItem(id) {
+  cart = cart.filter(p => String(p.id) !== String(id));
+  updateCart();
+}
+
+function updateCart() {
+  const count = document.getElementById("count");
+  const total = document.getElementById("total");
+  const cartItems = document.getElementById("cartItems");
+
+  if (count) {
+    count.textContent = money(cart.reduce((s, p) => s + p.qty, 0));
+  }
+
+  if (total) {
+    total.textContent = money(cart.reduce((s, p) => s + p.price * p.qty, 0));
+  }
+
+  if (cartItems) {
+    cartItems.innerHTML = cart.length
+      ? cart.map(p =>
+          '<div class="cart-item">' +
+          '<span>' + escapeHTML(p.name) + ' × ' + p.qty + '</span>' +
+          '<span>' + money(p.price * p.qty) + ' تومان ' +
+          '<button class="small-btn" onclick="removeItem(' +
+          JSON.stringify(p.id) + ')">حذف</button></span>' +
+          '</div>'
+        ).join("")
+      : "سبد خرید خالی است.";
+  }
+}
+
+function showCart() {
+  const section = document.getElementById("cartSection");
+  if (section) {
+    section.classList.remove("hidden");
+    section.scrollIntoView({behavior:"smooth"});
+  }
+
+  const checkout = document.getElementById("checkout");
+  const payment = document.getElementById("payment");
+
+  if (checkout) checkout.classList.add("hidden");
+  if (payment) payment.classList.add("hidden");
+}
+
+function showCheckout() {
+  if (!cart.length) {
+    alert("سبد خرید خالی است.");
+    return;
+  }
+
+  const checkout = document.getElementById("checkout");
+
+  if (checkout) {
+    checkout.classList.remove("hidden");
+    checkout.scrollIntoView({behavior:"smooth"});
+  }
+}
+
+const orderForm = document.getElementById("orderForm");
+  if (orderForm) {
+  orderForm.addEventListener("submit", function(e) {
+    e.preventDefault();
+
+    const total = cart.reduce((s, p) => s + p.price * p.qty, 0);
+
+    currentOrder = {
+      number: "BS-" + Date.now(),
+      name: document.getElementById("customer")?.value || "",
+      phone: document.getElementById("phone")?.value || "",
+      address: document.getElementById("address")?.value || "",
+      items: cart.map(p => p.name + " × " + p.qty).join("، "),
+      total: total
+    };
+
+    const orderNumber = document.getElementById("orderNumber");
+    const payTotal = document.getElementById("payTotal");
+    const payment = document.getElementById("payment");
+
+    if (orderNumber) {
+      orderNumber.textContent = "شماره سفارش: " + currentOrder.number;
+    }
+
+    if (payTotal) payTotal.textContent = money(total);
+
+    if (payment) {
+      payment.classList.remove("hidden");
+      payment.scrollIntoView({behavior:"smooth"});
+    }
+  });
+}
+
+function sendEitaa() {
+  if (!currentOrder) return;
+
+  const msg =
+    "سلام، سفارش جدید دارم." +
+    "\nشماره سفارش: " + currentOrder.number +
+    "\nنام: " + currentOrder.name +
+    "\nموبایل: " + currentOrder.phone +
+    "\nآدرس: " + currentOrder.address +
+    "\nمحصولات: " + currentOrder.items +
+    "\nمبلغ کل: " + money(currentOrder.total) + " تومان";
+
+  window.open(
+    "https://eitaa.com/Mohammadbadakhshan87",
+    "_blank"
+  );
+
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(msg).then(function() {
+      const status = document.getElementById("copyStatus");
+      if (status) {
+        status.textContent =
+          "متن سفارش کپی شد؛ آن را در گفت‌وگوی فروشگاه در ایتا ارسال کنید.";
+      }
+    }).catch(function() {
+      alert(msg);
+    });
+  } else {
+    alert(msg);
+  }
+}
+
+async function loadProducts() {
+  const productList = document.getElementById("productList");
+
+  if (productList) {
+    productList.textContent = "در حال دریافت محصولات...";
+  }
+
+  const { data, error } = await supabaseClient
+    .from("products")
+    .select("*");
+
+  if (error) {
+    console.error("خطا در دریافت محصولات:", error);
+    if (productList) {
+      productList.textContent = "دریافت محصولات با خطا مواجه شد.";
+    }
+    return;
+  }
+
+  products = (data || []).map(p => ({
     id: p.id,
     name: p.name,
     price: Number(p.price) || 0,
-    emoji: '🚲',
-    image: p['image-url'] || ''
+    image: p["image-url"] || "",
+    quantity: Number(p.quantity) || 0,
+    description: p.description || "",
+    emoji: "🚲"
   }));
 
   renderProducts();
-})();
+}
+
 updateCart();
+loadProducts();
 </script>
-</body>
 </html>
