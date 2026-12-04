@@ -148,7 +148,13 @@ supabaseClient
       name: p.name,
       price: p.price,
       image: p['image-url'],
-      function renderProducts(list = products) {
+      quantity: p.quantity,
+description: p.description,
+emoji: '🚲'
+}));
+renderProducts(products);
+});
+    function renderProducts(list = products) {
   document.getElementById("productList").innerHTML = list.map(function(p) {
     return '<div class="product">' +
       (p.image
